@@ -1,7 +1,6 @@
 use crate::{
     encode_transaction_base64, QuicRelayClient, QuicRelayClientConfig, RelayClient,
     RelayClientError, ResponseMode, RouteSet, SubmitRequest, SubmitResponse, TransactionVersion,
-    VERSION,
 };
 use arc_swap::ArcSwapOption;
 use async_trait::async_trait;
@@ -384,12 +383,8 @@ impl AdaptiveRelayClient {
         request: &AdaptiveRelayRequest<'_>,
         fallback_reason: RelayFallbackReason,
     ) -> Result<RelaySubmitReceipt, RelayAttemptError> {
-        validate_protocol_v1_compatibility(request).map_err(|error| {
-            RelayAttemptError::Protocol {
-                transport: RelayTransport::Http,
-                message: error.to_string(),
-            }
-        })?;
+        // `POST /v1/submit` carries every wire version: the relay classifies the
+        // transaction bytes, so a v1 transaction falls back like any other.
         self.http
             .submit(request)
             .await
@@ -418,20 +413,6 @@ fn validate_transaction_wire_request(
             actual: request.transaction.len(),
             max,
         });
-    }
-    Ok(())
-}
-
-fn validate_protocol_v1_compatibility(
-    request: &AdaptiveRelayRequest<'_>,
-) -> Result<(), rpcedge_relay_protocol::ProtocolError> {
-    if !request.transaction_version.supports_protocol_v1() {
-        return Err(
-            rpcedge_relay_protocol::ProtocolError::UnsupportedTransactionVersion {
-                protocol_version: VERSION,
-                transaction_version: request.transaction_version,
-            },
-        );
     }
     Ok(())
 }
@@ -880,7 +861,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn v1_transaction_never_downgrades_to_http() {
+    async fn v1_transaction_falls_back_to_http_while_quic_is_down() {
         let quic = Arc::new(FakeTransport::new(false, []));
         let http = Arc::new(FakeTransport::new(true, [Ok(response())]));
         let client = AdaptiveRelayClient::from_transports(
@@ -892,12 +873,17 @@ mod tests {
         v1.transaction = &[0x81];
         v1.transaction_version = TransactionVersion::V1;
 
-        assert!(matches!(
-            client.submit(&v1).await,
-            Err(RelayAttemptError::Protocol { .. })
-        ));
+        let receipt = client.submit(&v1).await.unwrap();
+        assert_eq!(receipt.transport, RelayTransport::Http);
+        assert_eq!(
+            receipt.fallback_reason,
+            Some(RelayFallbackReason::QuicDisconnected)
+        );
         assert!(quic.requests.lock().unwrap().is_empty());
-        assert!(http.requests.lock().unwrap().is_empty());
+        assert_eq!(
+            http.requests.lock().unwrap().as_slice(),
+            &[RelayRequestSnapshot::from(&v1)]
+        );
     }
 
     #[tokio::test]
