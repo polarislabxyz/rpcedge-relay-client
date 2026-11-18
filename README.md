@@ -68,6 +68,10 @@ The server resolves route sets after authentication and policy lookup. A client
 request for an unauthorized route must fail explicitly; it must not silently
 fall back to server defaults.
 
+The `triton_cascade` route was removed (2026-11-18). A request that names it
+is refused as an invalid submit request (unknown route); it is never sent on
+another route instead.
+
 ## Transports
 
 - HTTP JSON envelope: `POST /v1/submit`

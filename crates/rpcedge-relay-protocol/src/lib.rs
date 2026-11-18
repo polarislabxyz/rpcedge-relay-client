@@ -32,7 +32,6 @@ pub enum RelayRoute {
     RpcFallback,
     JitoTransaction,
     JitoBundle,
-    TritonCascade,
     /// BAM bundles: one to five signed transactions submitted directly to a
     /// BAM node, which schedules them for BAM leaders without a block-engine hop.
     BamBundle,
@@ -643,6 +642,14 @@ mod tests {
         let decoded: RelayRoute = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, RelayRoute::GbxBundle);
         assert!(!RelayRoute::GbxBundle.is_jito());
+    }
+
+    #[test]
+    fn removed_triton_cascade_route_is_refused() {
+        // The route was removed from the relay; a request naming it fails to
+        // decode instead of reaching a route that no longer exists.
+        let error = serde_json::from_str::<RelayRoute>("\"triton_cascade\"").unwrap_err();
+        assert!(error.to_string().contains("unknown variant `triton_cascade`"));
     }
 
     #[test]
