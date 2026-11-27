@@ -48,6 +48,11 @@ pub enum RelayRoute {
     /// them out to the GBX block builders. Revert-protected; lands only in
     /// slots of GBX-connected leaders.
     GbxBundle,
+    /// Titan Builder (GBX) direct bundles: one to five signed transactions sent
+    /// directly to Titan's Solana gRPC `SendBundle`, requiring a static tip
+    /// (>= 5,000 lamports) to a Titan tip account. Revert-protected; lands only
+    /// in slots of GBX-connected leaders.
+    TitanBundle,
 }
 
 impl RelayRoute {
@@ -642,6 +647,15 @@ mod tests {
         let decoded: RelayRoute = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, RelayRoute::GbxBundle);
         assert!(!RelayRoute::GbxBundle.is_jito());
+    }
+
+    #[test]
+    fn titan_bundle_route_uses_its_snake_case_name() {
+        let encoded = serde_json::to_string(&RelayRoute::TitanBundle).unwrap();
+        assert_eq!(encoded, "\"titan_bundle\"");
+        let decoded: RelayRoute = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, RelayRoute::TitanBundle);
+        assert!(!RelayRoute::TitanBundle.is_jito());
     }
 
     #[test]
